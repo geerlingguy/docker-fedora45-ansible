@@ -1,0 +1,43 @@
+FROM fedora:45
+LABEL maintainer="Jeff Geerling"
+ENV container="docker"
+
+ENV pip_packages="ansible"
+
+RUN echo "max_parallel_downloads=20" >> /etc/dnf/dnf.conf
+
+RUN dnf5 -y update && dnf clean all
+
+# Enable systemd.
+RUN dnf5 -y install systemd && dnf5 clean all && \
+  (cd /lib/systemd/system/sysinit.target.wants/; for i in *; do [ $i == systemd-tmpfiles-setup.service ] || rm -f $i; done); \
+  rm -f /lib/systemd/system/multi-user.target.wants/*;\
+  rm -f /etc/systemd/system/*.wants/*;\
+  rm -f /lib/systemd/system/local-fs.target.wants/*; \
+  rm -f /lib/systemd/system/sockets.target.wants/*udev*; \
+  rm -f /lib/systemd/system/sockets.target.wants/*initctl*; \
+  rm -f /lib/systemd/system/basic.target.wants/*;\
+  rm -f /lib/systemd/system/anaconda.target.wants/*;
+
+# Install pip and other requirements.
+RUN dnf makecache \
+  && dnf -y install \
+    uv \
+    sudo \
+    which \
+    python3-rpm \
+    python3-libdnf5 \
+  && dnf5 clean all
+
+# Install Ansible via UV.
+RUN uv pip install $pip_packages --system
+
+# Disable requiretty.
+RUN sed -i -e 's/^\(Defaults\s*requiretty\)/#--- \1/'  /etc/sudoers
+
+# Install Ansible inventory file.
+RUN mkdir -p /etc/ansible
+RUN echo -e '[local]\nlocalhost ansible_connection=local' > /etc/ansible/hosts
+
+VOLUME ["/sys/fs/cgroup", "/tmp", "/run"]
+CMD ["/usr/sbin/init"]
